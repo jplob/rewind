@@ -84,3 +84,7 @@ reference numbers next to ours when you hand the rebuild over.
   right for the style, and judge it by watching it in motion. Shake is a reaction to an impact or a
   hit and settles within a beat or two; random per-frame jitter across a clip is never the answer
   (it was added once to raise a vibe edit's shake number and made it look cheap).
+- Typography: time words to the sung onsets (a transcript's word times sat on the 16th-note grid in
+  one test; nudge them only within 30 ms), and check the words themselves: transcripts mishear
+  lyrics ("since it is" for "Sin City's"). In fast lines the camera must land each sung word in the
+  centre; a slow glide along the line leaves new words at the frame edge and feels behind the voice.
