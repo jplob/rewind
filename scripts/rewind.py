@@ -103,6 +103,15 @@ def zoom_fit(prev, cur, centers, bwin):
     return float(sol[2])              # > 0 = pushing in
 
 
+def grad_structure(g, ux, uy):
+    """Gradient energy along x, along y, radially and tangentially (for telling blur kinds apart)."""
+    gx = g[1:-1, 2:] - g[1:-1, :-2]
+    gy = g[2:, 1:-1] - g[:-2, 1:-1]
+    rad = gx * ux + gy * uy
+    tan = -gx * uy + gy * ux
+    return float((gx * gx).mean()), float((gy * gy).mean()), float((rad * rad).mean()), float((tan * tan).mean())
+
+
 def sharpness(g):
     lap = g[1:-1, 1:-1] * 4 - g[:-2, 1:-1] - g[2:, 1:-1] - g[1:-1, :-2] - g[1:-1, 2:]
     return float(lap.var())
@@ -145,6 +154,11 @@ def analyze(video, out, start=None, duration=None):
     sw, sh = w // 2, h // 2
     swin = np.outer(np.hanning(sh), np.hanning(sw))
 
+    yy, xx = np.mgrid[1:h - 1, 1:w - 1]
+    rx, ry = xx - w / 2, yy - h / 2
+    rn = np.hypot(rx, ry) + 1e-6
+    UX, UY = rx / rn, ry / rn
+    tiny = []
     rec = []
     prev = None
     thumbs = {}
@@ -152,6 +166,9 @@ def analyze(video, out, start=None, duration=None):
     for i, f in enumerate(read_frames(video, w, h, start, duration)):
         g = f.astype(np.float32).mean(2)
         r = {"i": i, "luma": float(g.mean()), "sharp": sharpness(g)}
+        r["gx"], r["gy"], r["grad_rad"], r["grad_tan"] = grad_structure(g, UX, UY)
+        r["white"] = float((g > 235).mean())
+        tiny.append(g[::5, ::5].copy())
         small = f[::2, ::2].astype(np.float32)
         r["rgb_split"] = float(abs(phase_shift(small[..., 0], small[..., 2], swin)[0]))
         if prev is not None:
@@ -213,7 +230,8 @@ def analyze(video, out, start=None, duration=None):
                 kind, t_start = "dip", j; break
             if sharp_rel[j] < 0.25 and sharp_rel[max(0, j - 3)] > 0.5:
                 kind, t_start = "blur", j; break
-        transitions.append({"frame": int(c), "start_frame": int(t_start), "kind": kind})
+        detail = blur_kind(rec, max(0, t_start - 1), min(n - 1, c + 3), max(0, t_start - 12), max(1, t_start - 3))
+        transitions.append({"frame": int(c), "start_frame": int(t_start), "kind": kind, "detail": detail})
     bounds = [0] + cuts + [n]
     # ---- camera motion per shot
     dx = np.array([x["dx"] for x in rec], float); dy = np.array([x["dy"] for x in rec], float); zm = np.array([x["zoom"] for x in rec], float)
@@ -269,7 +287,8 @@ def analyze(video, out, start=None, duration=None):
 
     rep = {"video": os.path.abspath(video), "probe": info, "analysed_frames": n, "start": start, "duration": duration,
            "cuts": [round(c / fps, 4) for c in cuts], "flashes": [round(f / fps, 4) for f in flashes],
-           "transitions": [{"t": round(x["frame"] / fps, 4), "starts": round(x["start_frame"] / fps, 4), "kind": x["kind"]} for x in transitions],
+           "transitions": [{"t": round(x["frame"] / fps, 4), "starts": round(x["start_frame"] / fps, 4), "kind": x["kind"], "detail": x["detail"]} for x in transitions],
+           "dissolves": [round(d / fps, 4) for d in find_dissolves(tiny, cuts, fps)],
            "zoom_pulses": [round(p / fps, 4) for p in pulses], "brightness_pulses": [round(p / fps, 4) for p in pulses_b], "colour_split_frames": [round(s / fps, 4) for s in split_frames],
            "blur_at_cuts": blur_at_cuts, "letterbox_px": lb, "shots": shots, "audio": audio}
     rep["sync"] = sync_stats(rep, motion, fps)
@@ -281,6 +300,70 @@ def analyze(video, out, start=None, duration=None):
     (out / "REWIND.md").write_text(card(rep))
     print("wrote %s/REWIND.md, report.json, timeline.png, shots.jpg, strips.jpg" % out)
     return rep
+
+
+def blur_kind(rec, a, b, ba, bb):
+    """What the frames around a transition do: radial zoom blur, directional (whip) blur, plain blur, glow."""
+    win = rec[a: b + 1]
+    base = rec[ba: bb] or rec[a: a + 1]
+    if not win:
+        return "none"
+    sh = min(x["sharp"] for x in win) / (np.median([x["sharp"] for x in base]) + 1e-6)
+    white = max(x["white"] for x in win) - np.median([x["white"] for x in base])
+    if white > 0.25:
+        return "glow"
+    if sh > 0.5:
+        return "sharp"
+    k = min(range(len(win)), key=lambda j: win[j]["sharp"])
+    f, b0 = win[k], base[len(base) // 2]
+    ratio = lambda x: (x["gx"] + 1e-6) / (x["gy"] + 1e-6)
+    rt = lambda x: (x["grad_tan"] + 1e-6) / (x["grad_rad"] + 1e-6)
+    if abs(math.log(ratio(f) / ratio(b0))) > 0.9:
+        return "directional blur (%s)" % ("horizontal whip" if ratio(f) < ratio(b0) else "vertical whip")
+    if math.log(rt(f) / rt(b0)) > 0.5:
+        return "radial zoom blur"
+    return "blur"
+
+
+def find_dissolves(tiny, cuts, fps):
+    """Gradual cross-fades: a big change across 6-24 frames, no hard cut inside, middle frame = blend of the ends."""
+    out, n = [], len(tiny)
+    cut_set = set(cuts)
+    i = 0
+    while i < n - 6:
+        found = False
+        for L in (8, 12, 18, 24):
+            j = i + L
+            if j >= n:
+                break
+            if any(c in cut_set for c in range(i + 1, j + 1)):
+                break
+            a, b = tiny[i], tiny[j]
+            total = np.abs(a - b).mean()
+            if total < 20:
+                continue
+            steps = [np.abs(tiny[k + 1] - tiny[k]).mean() for k in range(i, j)]
+            if max(steps) > 0.5 * total:
+                continue
+            # every frame in between must be a straight mix of the two ends, the mix rising steadily
+            d = (b - a).ravel(); dd = float(d @ d) + 1e-6
+            alphas, worst = [], 0.0
+            for k in range(i + 1, j):
+                m = (tiny[k] - a).ravel()
+                al = float(m @ d) / dd
+                alphas.append(al)
+                worst = max(worst, float(np.abs(m - al * d).mean()))
+            rising = all(y >= x - 0.08 for x, y in zip(alphas, alphas[1:]))
+            if worst < 0.18 * total and rising and alphas[0] < 0.35 and alphas[-1] > 0.65:
+                out.append((i + j) // 2); i = j; found = True
+                break
+        i += 1 if not found else 0
+    merged = []
+    for x in out:                     # overlapping windows of one dissolve count once
+        if merged and x - merged[-1] < 0.8 * fps:
+            continue
+        merged.append(x)
+    return merged
 
 
 def kicks_and_drops(wav):
@@ -398,9 +481,25 @@ def summarise(rep, motion, fps):
     if rep["letterbox_px"][0] > 4:
         traits.append("letterboxed (%d px bars at analysis size)" % rep["letterbox_px"][0])
     cuts_per_min = len(rep["cuts"]) / max(1e-6, rep["analysed_frames"] / fps) * 60
+    minutes = max(1e-6, rep["analysed_frames"] / fps / 60)
+    effects = len(rep["flashes"]) + len(rep["zoom_pulses"]) + len(rep["colour_split_frames"]) + len(rep["brightness_pulses"])
+    beat_s = 60 / ((rep["audio"] or {}).get("kick_tempo_bpm") or 120)
+    long_share = float(sum(x["len"] for x in shots if x["len"] >= 4 * beat_s) / max(1e-6, sum(x["len"] for x in shots))) if shots else 0
+    details = [x["detail"] for x in rep["transitions"]]
+    if rep["dissolves"]:
+        traits.append("dissolves (%d)" % len(rep["dissolves"]))
+    soft = sum(1 for d in details if d not in ("sharp", "none"))
+    if details and soft / len(details) >= 0.5:
+        mix = {}
+        for d in details:
+            mix[d] = mix.get(d, 0) + 1
+        traits.append("soft transitions: %s" % ", ".join("%d %s" % (v, k) for k, v in sorted(mix.items(), key=lambda kv: -kv[1]) if k != "sharp"))
+    if long_share >= 0.4:
+        traits.append("long holds: %.0f%% of the time in shots of 4+ beats" % (long_share * 100))
     return {"shots": len(shots), "cuts_per_minute": round(cuts_per_min, 1), "shot_len_median_s": round(float(np.median(lens)), 2),
             "shot_len_p10_p90_s": [round(float(np.percentile(lens, 10)), 2), round(float(np.percentile(lens, 90)), 2)],
-            "shake_median_px": round(float(np.median(shake)), 2), "repeat_ratio": round(float(rep_ratio), 2), "traits": traits}
+            "shake_median_px": round(float(np.median(shake)), 2), "repeat_ratio": round(float(rep_ratio), 2),
+            "effects_per_minute": round(effects / minutes, 1), "long_hold_share": round(long_share, 2), "traits": traits}
 
 
 # ---------------------------------------------------------------- pictures
@@ -488,6 +587,12 @@ def card(rep):
     for x in rep["transitions"]:
         kinds[x["kind"]] = kinds.get(x["kind"], 0) + 1
     L += ["- Transitions: " + (", ".join("%d %s" % (v, k) for k, v in sorted(kinds.items(), key=lambda kv: -kv[1])) or "none")]
+    det = {}
+    for x in rep["transitions"]:
+        det[x["detail"]] = det.get(x["detail"], 0) + 1
+    L += ["- What the frames do at transitions: " + (", ".join("%d %s" % (v, k) for k, v in sorted(det.items(), key=lambda kv: -kv[1])) or "none"),
+          "- Dissolves at: %s" % (", ".join("%.2fs" % d for d in rep["dissolves"]) or "none"),
+          "- Restraint: %.1f effects a minute (flashes, pulses, zoom pulses, colour split); %.0f%% of the time in shots of 4+ beats" % (s["effects_per_minute"], s["long_hold_share"] * 100)]
     L += ["", "## Sync", ""]
     if sy:
         for key, label in (("cuts_vs_hits", "the hits"), ("cuts_vs_beat_grid", "the beat grid")):

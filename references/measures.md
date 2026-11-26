@@ -22,6 +22,15 @@ for 1080p.
 - **Flash frame:** brightness 35+ above the recent level, back within 4 frames.
 - **Soft brightness pulse:** 6%+ lift, back within 0.8 s (velocity-style flash).
 
+- **What the frames do at a transition** (topic 4): *glow* (white share jumps 25+ points), *directional
+  blur* (x/y gradient ratio shifts: a horizontal or vertical whip), *radial zoom blur* (tangential
+  gradients beat radial ones: a punch through the centre), *blur*, or *sharp* (a hard cut).
+- **Dissolve:** a big change over 8-24 frames with no hard cut, every frame in between a straight mix
+  of the two ends and the mix rising steadily. Tested on a known 0.6 s cross-fade (found) and an
+  animated pattern (no false hits).
+- **Restraint:** effects a minute (flashes, brightness pulses, zoom pulses, colour split) and the share
+  of time in shots of 4+ beats.
+
 ## Sync (always read against chance)
 
 - **Cuts vs hits / vs beat grid:** share of cut starts within 50 ms, and the share random times
