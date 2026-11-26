@@ -33,6 +33,10 @@ Burned-in subtitles: crop them off.
 - Filters always list the same functions (`brightness(1) blur(0px)`), or a frame goes black.
 - Overscale the footage 10-15% so moves never show an edge.
 
+- Shake only where something earns it (an impact, a landing, a big hit), decaying within 1-2 beats.
+  Calm drift is slow and smooth, never random per frame. Check jitter on a shot that is still in the
+  source: it should be about 0 px a frame unless you meant it.
+
 ## 5. Check
 
 - `rewind.py compare ref.mp4 ours.mp4`: close the biggest gaps first.

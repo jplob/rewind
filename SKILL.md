@@ -80,3 +80,7 @@ reference numbers next to ours when you hand the rebuild over.
   rolling hi-hats make the grid drift by a third of a second.
 - Compare like with like: shake and zoom pulses partly measure the footage (anime steps, zooms in the
   animation), not only the edit.
+- Never add an effect just to move a number towards the reference. Close a gap only if the effect is
+  right for the style, and judge it by watching it in motion. Shake is a reaction to an impact or a
+  hit and settles within a beat or two; random per-frame jitter across a clip is never the answer
+  (it was added once to raise a vibe edit's shake number and made it look cheap).
