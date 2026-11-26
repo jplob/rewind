@@ -1,0 +1,78 @@
+---
+name: rewind
+description: Reverse-engineer the editing style of any video (velocity, flow, hit edits, vibe, ads, trailers, any edit) into measured numbers and a rebuild plan - what the cuts ride (hits or the beat grid), speed ramps, shakes, zoom pulses, flashes, transitions, colour split, grade - then rebuild the style on new footage and compare. Use to reverse, copy, study, break down, analyse or match an edit's style, or "how was this edited", "make ours edit like this".
+---
+
+# Rewind: reverse-engineer an edit style
+
+Rewind turns an edit into numbers you can rebuild: not a pixel copy of one video, but the style,
+so it can be applied to other footage. It measures; you look and decide. Every number comes with
+the evidence (strips, timeline) to check it against.
+
+Scripts live next to this file: `<REWIND>/scripts/rewind.py`, `<REWIND>/tools/`. Needs python3
+(3.9+), numpy, Pillow and ffmpeg; nothing else.
+
+## 1. Get the edit
+
+- A file, or a link: `yt-dlp -f "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]" --merge-output-format mp4 -o ref.mp4 <url>`.
+- Training only may use downloaded material (fan edits, ads, films); never reuse it in client work,
+  never share it, and delete it when the study is done. Client work uses licensed or owned footage.
+- Long video: study one section with `--start S --duration D` (a drop, the hook, the end card).
+
+## 2. Measure
+
+```
+python3 <REWIND>/scripts/rewind.py analyze ref.mp4 --out ref-rewind
+```
+
+It writes `REWIND.md` (the style card), `report.json`, `shots.jpg` (a frame per shot),
+`strips.jpg` (3 frames either side of each cut) and `timeline.png` (hits, cuts, motion,
+sharpness, brightness). Read `references/measures.md` for what every number means and where it
+is unreliable. The headline lines:
+
+- **What the cuts ride:** the hits (kicks, snares, impacts) or the beat grid (the count). Always
+  compared with chance; a number near chance means "not this".
+- **Velocity:** whether motion peaks land on hits, against chance.
+- **Transitions:** each cut timed from where its flash, dip or blur starts, and classed.
+- **Camera:** pan in and out of every shot, zoom pulses, shake (jitter), repeated frames (anime).
+- **Look:** per-shot contrast, saturation, warmth, letterbox, vignette.
+
+## 3. Look
+
+Numbers miss what a frame shows. Open `strips.jpg` and read every cut frame by frame: what happens
+in the 3 frames before and after (flash, whip, zoom-through, mask, glow), which way things move,
+how long a flash lasts. Watch the drop and the ending at full size. Check anything the card says
+that surprises you; the measures have known blind spots (`references/measures.md`).
+
+## 4. Write the style card
+
+Add to `REWIND.md`, in plain words and numbers: the concept (what the edit is about), the rhythm
+(cut lengths in beats, what the cuts ride), each transition type and when it is used, the camera
+moves, the effects and their timing, the grade, the sound design. Match it to a known style in
+`references/fingerprints.md` and note where it differs.
+
+## 5. Rebuild
+
+Follow `references/rebuild.md`: choose footage with the same kind of motion, mark the music the
+same way, then build with the tools (`tools/velocity.py` speed ramps, `tools/flow_retime.py` for
+anime and slot-filling, `tools/flow_links.py` to find motion links, `tools/track_patch.py` to pin
+things to footage) in HyperFrames.
+
+## 6. Compare
+
+```
+python3 <REWIND>/scripts/rewind.py compare ref.mp4 ours.mp4 --out compare
+```
+
+Side by side: cuts per minute, shot length, what the cuts ride, velocity, shake, flashes, zoom
+pulses, colour split. Fix the biggest gap, render, compare once more, then stop. Report the
+reference numbers next to ours when you hand the rebuild over.
+
+## Lessons built in (from Pivyt's training)
+
+- A drop can land off the intro's beat grid (one landed 70 ms late): measure the kicks after it.
+- Anime repeats frames; average motion, never take the median, and drop repeats before retiming.
+- Measure motion on the finished footage, not the source: ramps, flips and character motion change
+  what is on screen. A whip goes the same way the content moves.
+- Flashes are 2-3 frames; longer washes the frame out.
+- GSAP filter tweens: every value lists the same functions, or a frame goes black.

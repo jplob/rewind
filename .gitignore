@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*-rewind/
+rewind-compare/
+*.mp4
+*.wav
+*.mov
+.DS_Store

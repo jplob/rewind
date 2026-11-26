@@ -1,0 +1,54 @@
+# What Rewind measures, and where it can be wrong
+
+Analysis runs at 480x270 (270x480 for vertical), so pixel numbers are at that size: multiply by 4
+for 1080p.
+
+## Rhythm
+
+| Measure | How | Trust it when | Watch out |
+|---|---|---|---|
+| Tempo (kicks) | Autocorrelation of low-band onsets, 60-200 BPM | The track has a clear kick | Half or double time; trap often reads at half |
+| Tempo (all onsets) | revideo's autocorrelation of spectral flux | Busy, even rhythm | Can lock onto hi-hats or triplets |
+| Beat grid | revideo's phase fit on the onset curve | The tempo is right | Drifts if the tempo is off by a little; a drop can sit off the intro's grid |
+| Kicks, hits | Top 2% of low-band and broadband onset flux | Percussive music | Misses soft sounds; a rap vocal can be the real sync point |
+| Drops | Loudness jumps of 8 dB or more (0.25 s steps) | Clear build-and-drop | Starts and fades in count too: read them |
+
+## Cuts and transitions
+
+- **Cut:** frame difference above 18 (of 255), more than 3.2x the local level, and a histogram
+  change above 0.18. Misses dissolves and some whips; can split one flash transition into two.
+- **Transition start:** the cut is timed from a flash (brightness +30), a dip (below 45% of the
+  level before) or a blur (sharpness below 25%) up to 4 frames earlier. Sync is measured from there.
+- **Flash frame:** brightness 35+ above the recent level, back within 4 frames.
+- **Soft brightness pulse:** 6%+ lift, back within 0.8 s (velocity-style flash).
+
+## Sync (always read against chance)
+
+- **Cuts vs hits / vs beat grid:** share of cut starts within 50 ms, and the share random times
+  would get. Within 50 ms well above chance = the editor cuts to that. Near chance = not that.
+- **Velocity:** motion peaks within 80 ms of a hit, against chance. Dense music raises chance
+  (4 hits a second gives about 45%).
+
+## Camera
+
+- **Pan:** whole-frame phase correlation, + = content moving right / down, px per second.
+  Unreliable in heavy blur (it locks onto smears): read the strips.
+- **Zoom:** least-squares fit of 12 block shifts; + = pushing in. Zoom pulses are bursts above
+  0.35 per second.
+- **Shake:** jitter left after smoothing the pan over 0.25 s. Large in anime and handheld anyway.
+- **Repeated frames:** frames that barely change (anime drawn on 2s/3s, low frame rates).
+
+## Effects and look
+
+- **Colour split:** horizontal shift between red and blue channels of 3 px or more.
+- **Sharpness at cuts:** Laplacian variance relative to the median (1.0 = normal); a dip = blur on
+  the transition.
+- **Look per shot:** contrast (luma spread), saturation, warmth (red minus blue), 2nd and 98th
+  percentile levels, vignette (centre minus corners), letterbox (bars present in all samples).
+
+## Validated on
+
+- Our 60 fps velocity edit (topic 1): 3 shots, both cuts on hits, all 8 zoom pulses within 30 ms
+  of the hits, velocity 78% vs 34% chance, tempo 93 BPM (true 94).
+- Iruzen, "FUK SUMN" flow edit (YouTube `wdAVB-Ia_J0`): cuts follow the 142 BPM beat grid (55% within
+  50 ms vs 26% chance) and not the hits (30% vs 31%); 10 of 20 transitions are flashes; letterboxed.
