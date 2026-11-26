@@ -56,7 +56,8 @@ moves, the effects and their timing, the grade, the sound design. Match it to a 
 Follow `references/rebuild.md`: choose footage with the same kind of motion, mark the music the
 same way, then build with the tools (`tools/velocity.py` speed ramps, `tools/flow_retime.py` for
 anime and slot-filling, `tools/flow_links.py` to find motion links, `tools/track_patch.py` to pin
-things to footage, `tools/composite.py` to put a cut-out subject into a new plate) in HyperFrames.
+things to footage, `tools/composite.py` to put a cut-out subject into a new plate, `tools/energy_outline.py` for a glow traced
+around a person, `tools/vfx_finish.py` for glitch, colour split and the finishing stack) in HyperFrames.
 
 ## 6. Compare
 
@@ -100,3 +101,7 @@ reference numbers next to ours when you hand the rebuild over.
   a drop. Grade per shot when one is much darker than the rest. Rewind's text measure reads particles
   and overlays as text in composite-heavy edits.
 - Loops that call ffmpeg: pass `-nostdin`, or ffmpeg eats the loop's input (it silently renamed files).
+- VFX: trace energy outlines from the person's matte (grown minus itself, glowed); build the colour from
+  the same stream or it drifts 1-2 frames. A hyper slide moves both shots across together. Put glitch and
+  colour split on in post at the final frame rate so they stay frame-exact. Each effect lands on a hit and
+  decays within a beat; between hits the picture is clean.
