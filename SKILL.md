@@ -56,7 +56,7 @@ moves, the effects and their timing, the grade, the sound design. Match it to a 
 Follow `references/rebuild.md`: choose footage with the same kind of motion, mark the music the
 same way, then build with the tools (`tools/velocity.py` speed ramps, `tools/flow_retime.py` for
 anime and slot-filling, `tools/flow_links.py` to find motion links, `tools/track_patch.py` to pin
-things to footage) in HyperFrames.
+things to footage, `tools/composite.py` to put a cut-out subject into a new plate) in HyperFrames.
 
 ## 6. Compare
 
@@ -93,3 +93,10 @@ reference numbers next to ours when you hand the rebuild over.
   landing shot to the person and the whole key word. A 2-frame flash spreads to about 4 frames after
   frame-blended motion blur: fade it in 0.03 s. Check what the moves ride: following the vocal reads
   as near-chance against the hits, the references ride the drums.
+- Compositing: colour-match the subject to the plate by measured mean and spread at partial strength;
+  erode the matte a few px; light wrap from the blurred plate on the inner edge; aim the rim light from
+  the subject's own position (across the frame it reads as a sticker outline). Zero half-transparent
+  alpha on motion-blurred subjects (ghosts of the old background). Check the first frame that lands on
+  a drop. Grade per shot when one is much darker than the rest. Rewind's text measure reads particles
+  and overlays as text in composite-heavy edits.
+- Loops that call ffmpeg: pass `-nostdin`, or ffmpeg eats the loop's input (it silently renamed files).
