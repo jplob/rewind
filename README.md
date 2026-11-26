@@ -27,7 +27,7 @@ Needs python3 (3.9+), numpy, Pillow and ffmpeg.
 ## Install as a skill
 
 ```
-git clone https://github.com/Pivyt-IO/rewind ~/.claude/skills/rewind
+git clone https://github.com/jplob/rewind ~/.claude/skills/rewind
 ```
 
 Then ask for it by name (`/rewind`) or describe the task ("break down this edit").
