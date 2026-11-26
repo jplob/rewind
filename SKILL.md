@@ -88,3 +88,8 @@ reference numbers next to ours when you hand the rebuild over.
   one test; nudge them only within 30 ms), and check the words themselves: transcripts mishear
   lyrics ("since it is" for "Sin City's"). In fast lines the camera must land each sung word in the
   centre; a slow glide along the line leaves new words at the frame edge and feels behind the voice.
+- MoGraph: the local background remover (HyperFrames `remove-background`) only finds real people; on
+  anime it removes the characters too. Use live-action cut-outs, or anime in shaped panels. Fit each
+  landing shot to the person and the whole key word. A 2-frame flash spreads to about 4 frames after
+  frame-blended motion blur: fade it in 0.03 s. Check what the moves ride: following the vocal reads
+  as near-chance against the hits, the references ride the drums.
