@@ -59,6 +59,23 @@ for 1080p.
 - **Look per shot:** contrast (luma spread), saturation, warmth (red minus blue), 2nd and 98th
   percentile levels, vignette (centre minus corners), letterbox (bars present in all samples).
 
+## Text (topic 5)
+
+- **Text cells:** the frame is split into a grid (1/20 of the width) and searched at three scales
+  for patches that look like lettering: strong contrast, a light/dark split of 12-60%, and many
+  light/dark switches along rows and columns. No OCR: it finds where type is, not what it says.
+- **Text changes:** new lettering that is still there 3 frames later, ignoring the frames around a
+  cut, with changes within 0.2 s counted as one (the letters of one word). In word-by-word
+  typography edits this lands near one change per sung word.
+- **Text vs onsets:** text changes within 80 ms of a music onset or hit, against chance. Dense
+  music puts chance near 50%, and Rewind cannot separate the vocal, so a near-chance number here
+  does not mean the words are off the lyrics: check by ear.
+- **Blind spots:** busy textures (film strips, shards, foliage) read as text; heavily blurred,
+  very thin or dim type is missed; a word added to a block already on screen can be missed.
+  Checked with an overlay on real frames: clean bold type found, motion-blurred type missed.
+- Validated on our JFK kinetic-type piece: 7 of 9 stressed words found within 120 ms; text on
+  screen 91%.
+
 ## Validated on
 
 - Our 60 fps velocity edit (topic 1): 3 shots, both cuts on hits, all 8 zoom pulses within 30 ms

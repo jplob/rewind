@@ -103,6 +103,45 @@ def zoom_fit(prev, cur, centers, bwin):
     return float(sol[2])              # > 0 = pushing in
 
 
+TB = 24   # text block size at analysis resolution
+
+
+def _pool(g, k):
+    h, w = (g.shape[0] // k) * k, (g.shape[1] // k) * k
+    return g[:h, :w].reshape(h // k, k, w // k, k).mean(axis=(1, 3))
+
+
+def text_blocks(g):
+    """Cells that look like lettering, checked at three scales (small captions to big display type):
+    dense high-contrast strokes, several light/dark switches along rows and columns, a two-tone split.
+    Returns cells on a fixed grid (1/20 of the width) so scales can be compared. No OCR: it finds
+    where text is and when it changes, not what it says."""
+    h, w = g.shape
+    cell = w / 20.0
+    out = set()
+    for k in (1, 2, 4):
+        gg = _pool(g, k) if k > 1 else g
+        H, W = gg.shape
+        for by in range(0, H - TB + 1, TB // 2):
+            for bx in range(0, W - TB + 1, TB // 2):
+                blk = gg[by: by + TB, bx: bx + TB]
+                lo, hi = np.percentile(blk, 10), np.percentile(blk, 90)
+                if hi - lo < 80:
+                    continue
+                binm = blk > (lo + hi) / 2
+                frac = binm.mean()
+                if not 0.12 < frac < 0.6:
+                    continue
+                sw = np.abs(np.diff(binm.astype(np.int8), axis=1)).sum(1).mean()
+                vsw = np.abs(np.diff(binm.astype(np.int8), axis=0)).sum(0).mean()
+                if sw >= 2.5 and vsw >= 1.8:
+                    y0, x0 = by * k, bx * k
+                    for yy in range(int(y0 // cell), int((y0 + TB * k) // cell) + 1):
+                        for xx in range(int(x0 // cell), int((x0 + TB * k) // cell) + 1):
+                            out.add(yy * 1000 + xx)
+    return sorted(out)
+
+
 def grad_structure(g, ux, uy):
     """Gradient energy along x, along y, radially and tangentially (for telling blur kinds apart)."""
     gx = g[1:-1, 2:] - g[1:-1, :-2]
@@ -168,6 +207,8 @@ def analyze(video, out, start=None, duration=None):
         r = {"i": i, "luma": float(g.mean()), "sharp": sharpness(g)}
         r["gx"], r["gy"], r["grad_rad"], r["grad_tan"] = grad_structure(g, UX, UY)
         r["white"] = float((g > 235).mean())
+        tb = text_blocks(f.max(2).astype(np.float32))   # strongest channel: coloured type (orange on navy) keeps its contrast
+        r["text_blocks"] = tb
         tiny.append(g[::5, ::5].astype(np.float64))
         small = f[::2, ::2].astype(np.float32)
         r["rgb_split"] = float(abs(phase_shift(small[..., 0], small[..., 2], swin)[0]))
@@ -233,6 +274,26 @@ def analyze(video, out, start=None, duration=None):
                 kind = "blur"; t_start = min(range(j, min(n, c + 2)), key=lambda q: sharp_rel[q]); break
         detail = blur_kind(rec, max(0, t_start - 1), min(n - 1, c + 3), max(0, t_start - 12), max(1, t_start - 3))
         transitions.append({"frame": int(c), "start_frame": int(t_start), "kind": kind, "detail": detail})
+    # ---- text: how much of the frame is lettering, and when it appears or changes
+    tsets = [set(x["text_blocks"]) for x in rec]
+    total_blocks = max(1, 20 * int(h / (w / 20.0)))
+    text_share = np.array([len(t) / total_blocks for t in tsets])
+    text_events = []
+    near_cut = set(j for c in cuts for j in range(c - 1, c + 2))
+    for i in range(1, n):
+        if i in near_cut:
+            continue
+        # new lettering must still be there 3 frames later (busy footage flickers in and out) and
+        # changes within 0.2 s are one event (letters of one word landing one after another)
+        fresh = (tsets[i] - tsets[i - 1]) & tsets[min(n - 1, i + 3)]
+        if len(fresh) >= 2 and len(fresh) >= 0.25 * max(1, len(tsets[i])):
+            if not text_events or i - text_events[-1] > max(2, int(0.2 * fps)):
+                text_events.append(i)
+    ys = [b // 1000 for t in tsets for b in t]
+    text_pos = None
+    if ys:
+        xs = [b % 1000 for t in tsets for b in t]
+        text_pos = [round(float((np.mean(xs) + 0.5) / 20.0), 2), round(float((np.mean(ys) + 0.5) * (w / 20.0) / h), 2)]
     bounds = [0] + cuts + [n]
     # ---- camera motion per shot
     dx = np.array([x["dx"] for x in rec], float); dy = np.array([x["dy"] for x in rec], float); zm = np.array([x["zoom"] for x in rec], float)
@@ -290,6 +351,8 @@ def analyze(video, out, start=None, duration=None):
            "cuts": [round(c / fps, 4) for c in cuts], "flashes": [round(f / fps, 4) for f in flashes],
            "transitions": [{"t": round(x["frame"] / fps, 4), "starts": round(x["start_frame"] / fps, 4), "kind": x["kind"], "detail": x["detail"]} for x in transitions],
            "dissolves": [round(d / fps, 4) for d in find_dissolves(tiny, cuts, fps)],
+           "text": {"events": [round(e / fps, 4) for e in text_events], "mean_share": round(float(text_share.mean()), 3),
+                    "frames_with_text": round(float((text_share > 0.01).mean()), 2), "mean_position_xy": text_pos},
            "zoom_pulses": [round(p / fps, 4) for p in pulses], "brightness_pulses": [round(p / fps, 4) for p in pulses_b], "colour_split_frames": [round(s / fps, 4) for s in split_frames],
            "blur_at_cuts": blur_at_cuts, "letterbox_px": lb, "shots": shots, "audio": audio}
     rep["sync"] = sync_stats(rep, motion, fps)
@@ -436,10 +499,20 @@ def sync_stats(rep, motion, fps):
         med = float(np.median([np.min(np.abs(R - x)) for x in starts]) * 1000)
         return {"within_50ms": round(hit, 2), "chance": round(chance, 2), "median_abs_ms": round(med)}
     grid = follows(a.get("beat_times"))
+    tev = rep.get("text", {}).get("events", [])
+
+    def follows_t(ref, times, tol=0.08):
+        if not ref or not times:
+            return None
+        R = np.array(ref)
+        hit = float(np.mean([np.min(np.abs(R - x)) <= tol for x in times]))
+        chance = float(np.mean([np.mean([np.min(np.abs(R - x)) <= tol for x in rng.uniform(0, dur, len(times))]) for _ in range(200)]))
+        return {"within_80ms": round(hit, 2), "chance": round(chance, 2), "count": len(times)}
+    text_vs_hits = follows_t(sorted(set(a.get("onset_times", []) + ons)), tev)
     hits_f = follows(ons)
     beat = a.get("kick_tempo_bpm") or a.get("tempo_bpm_estimate")
     lengths_beats = [round(s["len"] / (60 / beat), 2) for s in rep["shots"]] if beat else None
-    return {"cuts_vs_beat_grid": grid, "cuts_vs_hits": hits_f, "cut_offsets_ms": off_ms,
+    return {"cuts_vs_beat_grid": grid, "cuts_vs_hits": hits_f, "text_events_vs_onsets": text_vs_hits, "cut_offsets_ms": off_ms,
             "cuts_within_50ms": round(float(np.mean(on_hit)), 2) if on_hit else None,
             "median_cut_offset_ms": int(np.median(off_ms)) if off_ms else None,
             "flash_offsets_ms": [round(o * 1000) for o in fl if o is not None],
@@ -447,6 +520,10 @@ def sync_stats(rep, motion, fps):
             "motion_peaks_within_80ms": round(float(np.mean([abs(o) <= 0.08 for o in mo if o is not None])), 2) if mo else None,
             "motion_peaks_chance": round(float(np.mean([np.mean([abs(nearest(ons, x)) <= 0.08 for x in rng.uniform(0, dur, max(1, len(peaks)))]) for _ in range(100)])), 2) if ons else None,
             "shot_lengths_in_beats": lengths_beats}
+
+
+def minutes_t(rep, fps):
+    return max(1e-6, rep["analysed_frames"] / fps / 60)
 
 
 def summarise(rep, motion, fps):
@@ -487,6 +564,13 @@ def summarise(rep, motion, fps):
     beat_s = 60 / ((rep["audio"] or {}).get("kick_tempo_bpm") or 120)
     long_share = float(sum(x["len"] for x in shots if x["len"] >= 4 * beat_s) / max(1e-6, sum(x["len"] for x in shots))) if shots else 0
     details = [x["detail"] for x in rep["transitions"]]
+    tx = rep.get("text") or {}
+    tv = sy.get("text_events_vs_onsets")
+    if tx.get("frames_with_text", 0) >= 0.3:
+        line = "text on screen %.0f%% of the time, %d text changes (%.0f a minute)" % (tx["frames_with_text"] * 100, len(tx["events"]), len(tx["events"]) / minutes_t(rep, fps))
+        if tv and tv["within_80ms"] >= max(0.4, tv["chance"] + 0.15):
+            line += "; changes ride the music (%.0f%% within 80 ms of an onset vs %.0f%% by chance)" % (tv["within_80ms"] * 100, tv["chance"] * 100)
+        traits.append(line)
     if rep["dissolves"]:
         traits.append("dissolves (%d)" % len(rep["dissolves"]))
     soft = sum(1 for d in details if d not in ("sharp", "none"))
@@ -593,6 +677,10 @@ def card(rep):
         det[x["detail"]] = det.get(x["detail"], 0) + 1
     L += ["- What the frames do at transitions: " + (", ".join("%d %s" % (v, k) for k, v in sorted(det.items(), key=lambda kv: -kv[1])) or "none"),
           "- Dissolves at: %s" % (", ".join("%.2fs" % d for d in rep["dissolves"]) or "none"),
+          "- Text: on screen %s of frames, mean share of the frame %s, mean position (x, y) %s; changes at %s" % (
+              (rep.get("text") or {}).get("frames_with_text"), (rep.get("text") or {}).get("mean_share"), (rep.get("text") or {}).get("mean_position_xy"),
+              ", ".join("%.2fs" % e for e in (rep.get("text") or {}).get("events", [])[:40]) or "none"),
+          "- Text changes vs onsets: %s" % ((rep["sync"] or {}).get("text_events_vs_onsets")),
           "- Restraint: %.1f effects a minute (flashes, pulses, zoom pulses, colour split); %.0f%% of the time in shots of 4+ beats" % (s["effects_per_minute"], s["long_hold_share"] * 100)]
     L += ["", "## Sync", ""]
     if sy:
