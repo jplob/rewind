@@ -168,7 +168,7 @@ def analyze(video, out, start=None, duration=None):
         r = {"i": i, "luma": float(g.mean()), "sharp": sharpness(g)}
         r["gx"], r["gy"], r["grad_rad"], r["grad_tan"] = grad_structure(g, UX, UY)
         r["white"] = float((g > 235).mean())
-        tiny.append(g[::5, ::5].copy())
+        tiny.append(g[::5, ::5].astype(np.float64))
         small = f[::2, ::2].astype(np.float32)
         r["rgb_split"] = float(abs(phase_shift(small[..., 0], small[..., 2], swin)[0]))
         if prev is not None:
@@ -226,10 +226,11 @@ def analyze(video, out, start=None, duration=None):
             base = np.median(luma[max(0, j - 10): max(1, j - 1)])
             if luma[j] - base > 30:
                 kind, t_start = "flash", j; break
+            # a dip or a blur rides the music at its deepest point, not where it begins
             if luma[j] < base * 0.45 and base > 25:
-                kind, t_start = "dip", j; break
+                kind = "dip"; t_start = min(range(j, c + 1), key=lambda q: luma[q]); break
             if sharp_rel[j] < 0.25 and sharp_rel[max(0, j - 3)] > 0.5:
-                kind, t_start = "blur", j; break
+                kind = "blur"; t_start = min(range(j, min(n, c + 2)), key=lambda q: sharp_rel[q]); break
         detail = blur_kind(rec, max(0, t_start - 1), min(n - 1, c + 3), max(0, t_start - 12), max(1, t_start - 3))
         transitions.append({"frame": int(c), "start_frame": int(t_start), "kind": kind, "detail": detail})
     bounds = [0] + cuts + [n]

@@ -17,8 +17,10 @@ for 1080p.
 
 - **Cut:** frame difference above 18 (of 255), more than 3.2x the local level, and a histogram
   change above 0.18. Misses dissolves and some whips; can split one flash transition into two.
-- **Transition start:** the cut is timed from a flash (brightness +30), a dip (below 45% of the
-  level before) or a blur (sharpness below 25%) up to 4 frames earlier. Sync is measured from there.
+- **Transition anchor:** sync is measured from the moment that should ride the music: a flash frame,
+  the darkest frame of a dip, or the blurriest frame of a blur (all within 4 frames before the cut).
+- **Blind spot:** a hard cut hidden inside heavy blur on both sides (a whip) can be missed as a cut;
+  it may still show up in "what the frames do". Read the strips.
 - **Flash frame:** brightness 35+ above the recent level, back within 4 frames.
 - **Soft brightness pulse:** 6%+ lift, back within 0.8 s (velocity-style flash).
 
@@ -43,8 +45,10 @@ for 1080p.
 - **Pan:** whole-frame phase correlation, + = content moving right / down, px per second.
   Unreliable in heavy blur (it locks onto smears): read the strips.
 - **Zoom:** least-squares fit of 12 block shifts; + = pushing in. Zoom pulses are bursts above
-  0.35 per second.
-- **Shake:** jitter left after smoothing the pan over 0.25 s. Large in anime and handheld anyway.
+  0.35 per second; they include zooms inside the footage itself, and miss gentle 2% pulses.
+- **Shake:** jitter left after smoothing the pan over 0.25 s. Large in anime and handheld anyway:
+  animation drawn on 2s/3s moves in steps, which reads as jitter even with no shake added, while a
+  smooth added drift barely registers. Compare shake only between edits of similar footage.
 - **Repeated frames:** frames that barely change (anime drawn on 2s/3s, low frame rates).
 
 ## Effects and look

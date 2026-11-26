@@ -76,3 +76,7 @@ reference numbers next to ours when you hand the rebuild over.
   what is on screen. A whip goes the same way the content moves.
 - Flashes are 2-3 frames; longer washes the frame out.
 - GSAP filter tweens: every value lists the same functions, or a frame goes black.
+- Put cuts on the measured hits of the real track (Rewind's `hits`), not on a calculated bar grid:
+  rolling hi-hats make the grid drift by a third of a second.
+- Compare like with like: shake and zoom pulses partly measure the footage (anime steps, zooms in the
+  animation), not only the edit.
